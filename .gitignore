@@ -6,6 +6,7 @@
 .env.*
 !.env.example
 odoo_pg_pass
+/config/odoo.conf
 *.pem
 *.key
 
