@@ -1,6 +1,9 @@
 services:
   web:
-    image: odoo:17.0
+    build:
+      context: .
+      dockerfile: dockerfile
+    image: vus-odoo:17.0-local
     container_name: odoo-web
     depends_on:
       db:

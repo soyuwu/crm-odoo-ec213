@@ -1,0 +1,5 @@
+# Only dependency build inputs enter the context. Exclude DBs, backups, secrets,
+# configs, Git history and addon code (addons are already bind-mounted).
+*
+!dockerfile
+!requirements-extra.txt

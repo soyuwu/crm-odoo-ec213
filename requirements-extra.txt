@@ -1,0 +1,4 @@
+# Additional Python dependencies for custom addons, one pinned package per line.
+# vus_crm_lead_quality uses only Odoo + Python's standard library: none required.
+# Add a dependency only after identifying the actual missing import/package.
+# Review compatibility with Odoo 17 and test before deploying on EC2.
