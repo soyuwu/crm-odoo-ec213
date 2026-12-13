@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="sequence_lead_review" model="ir.sequence">
+        <field name="name">VUS Lead Quality Review</field>
+        <field name="code">vus.crm.lead.review</field>
+        <field name="prefix">LQR-</field>
+        <field name="padding">4</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

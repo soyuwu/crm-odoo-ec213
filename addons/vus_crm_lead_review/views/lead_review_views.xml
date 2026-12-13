@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_lead_review_tree" model="ir.ui.view">
+        <field name="name">vus.crm.lead.review.tree</field>
+        <field name="model">vus.crm.lead.review</field>
+        <field name="arch" type="xml">
+            <tree string="Phiếu đánh giá chất lượng Lead" decoration-success="state == 'done'">
+                <field name="name"/>
+                <field name="lead_name"/>
+                <field name="reviewer_id" widget="many2one_avatar_user"/>
+                <field name="source_name"/>
+                <field name="quality_score"/>
+                <field name="duplicate_count" optional="show"/>
+                <field name="reviewed_at"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+    <record id="view_lead_review_form" model="ir.ui.view">
+        <field name="name">vus.crm.lead.review.form</field>
+        <field name="model">vus.crm.lead.review</field>
+        <field name="arch" type="xml">
+            <form string="Phiếu đánh giá chất lượng Lead">
+                <header>
+                    <button name="action_complete" string="Hoàn tất đánh giá" type="object" class="oe_highlight" invisible="state != 'draft'"/>
+                    <button name="action_refresh" string="Cập nhật từ lead" type="object" invisible="state != 'draft' or not id"/>
+                    <button name="action_print_pdf" string="In PDF" type="object" class="oe_highlight" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="lead_id" required="not id" readonly="id" options="{'no_create': True}"/>
+                            <field name="lead_name" invisible="lead_id or not id"/>
+                            <field name="reviewer_id"/>
+                            <field name="reviewed_at" invisible="state != 'done'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="source_name"/>
+                            <label for="quality_score"/>
+                            <div class="o_row"><field name="quality_score" class="oe_inline"/> / 100</div>
+                            <field name="duplicate_count"/>
+                            <field name="duplicate_reason" invisible="not duplicate_count"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="state != 'draft'">
+                        Hoàn tất đánh giá để lưu kết quả hiện tại và xuất PDF. Sau khi hoàn tất, hãy tạo phiếu mới nếu cần đánh giá lại.
+                    </div>
+                    <group string="Ghi chú"><field name="notes" nolabel="1" colspan="2" readonly="state == 'done'" placeholder="Nhận xét về nhu cầu, thông tin liên hệ và hướng xử lý lead..."/></group>
+                    <group string="Giải thích điểm"><field name="score_explanation" nolabel="1" colspan="2"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_lead_review_search" model="ir.ui.view">
+        <field name="name">vus.crm.lead.review.search</field>
+        <field name="model">vus.crm.lead.review</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="lead_id"/>
+                <field name="lead_name"/>
+                <field name="reviewer_id"/>
+                <separator/>
+                <filter name="mine" string="Phiếu của tôi" domain="[('reviewer_id', '=', uid)]"/>
+                <separator/>
+                <filter name="draft" string="Nháp" domain="[('state', '=', 'draft')]"/>
+                <filter name="done" string="Đã đánh giá" domain="[('state', '=', 'done')]"/>
+                <separator/>
+                <filter name="has_duplicate" string="Có khả năng trùng" domain="[('duplicate_count', '&gt;', 0)]"/>
+                <group expand="0" string="Nhóm theo">
+                    <filter name="by_reviewer" string="Người đánh giá" context="{'group_by': 'reviewer_id'}"/>
+                    <filter name="by_state" string="Trạng thái" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_lead_reviews" model="ir.actions.act_window">
+        <field name="name">Phiếu đánh giá Lead</field>
+        <field name="res_model">vus.crm.lead.review</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_lead_review_search"/>
+    </record>
+    <menuitem id="menu_lead_reviews" name="Phiếu đánh giá Lead" parent="crm.crm_menu_root"
+              action="action_lead_reviews" groups="sales_team.group_sale_salesman" sequence="7"/>
+    <record id="crm_lead_form_review" model="ir.ui.view">
+        <field name="name">crm.lead.form.vus.review</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_vus_new_review" string="Tạo phiếu đánh giá" type="object" invisible="not id" groups="sales_team.group_sale_salesman"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -23,18 +23,18 @@ Trim/casefold exact aliases are defined in `models/lead_quality_rules.py`. Match
 | IELTS 6.0 Intensive | 55 |
 | IELTS; IELTS Foundation; IELTS Preparation | 40 |
 | TOEIC; English Communication | 25 |
-| Other Course; Khóa học khác | 15 |
+| Other Course; Khóa học khác; Kids; Teens | 15 |
 | Missing/unlisted | 0 |
 
 | UTM Source | Points |
 |---|---:|
-| WordPress | 45 |
-| Manual; Nhập tay | 30 |
-| Missing/unlisted (including Website) | 0 |
+| WordPress; Website | 45 |
+| Manual; Nhập tay; Walk-in | 30 |
+| Missing/unlisted | 0 |
 
 Take the highest mapped course, add source points and clamp to 0–100. Hot ≥80, Warm ≥50, otherwise Cold. IELTS 6.0 Intensive + WordPress = **100 Hot**; + Manual = **85 Hot**. IELTS + Manual = 70 Warm; Other Course + Manual = 45 Cold. Priority is a business rule, not a conversion probability.
 
-Select source explicitly in CRM's marketing fields. Existing WordPress payloads must set the correct `source_id` and course `tag_ids`. There is no source inference from creator/name, no default Manual and no endpoint change. Website is not mapped until an administrator confirms it means WordPress exclusively and adds an explicit reviewed alias/test.
+Select source explicitly in CRM's marketing fields. Existing WordPress payloads must set the correct `source_id` and course `tag_ids`. There is no source inference from creator/name, no default Manual and no endpoint change. The production owner confirmed Website is exclusively WordPress intake, Walk-in is manual entry, and Kids/Teens are other courses. These are exact name aliases; database IDs are not hard-coded. Existing sources Facebook Ads, Zalo Ads, Google Ads, Referral and chatgpt.com remain unmapped (0 source points); High Priority is not a course tag (0 course points).
 
 Stored scores update on ORM create/write/import and relation/name changes for tags and sources. Changing constants alone requires an explicit recompute migration for existing leads; a module upgrade alone may not recalculate them. Stored normalization/scoring use normal Odoo stored-field recompute privileges, reading only their own inputs. Duplicate searches never elevate rights.
 
@@ -50,6 +50,6 @@ CRM → VUS Priority Leads shows active leads ordered by score descending, creat
 
 ## Deployment validation
 
-No demo/master data is loaded by this addon automatically. Validate the intended configuration on staging: Intensive + WordPress scores 100 Hot, Intensive + Manual scores 85 Hot, IELTS + Manual scores 70 Warm, and Other Course + Manual scores 45 Cold. Check equivalent email and phone/mobile formats, salesperson/manager access, queue ordering, tier filters, and the existing WordPress intake. Native Probability stays separate.
+No demo/master data is loaded by this addon automatically. Validate the intended configuration on staging: Intensive + Website scores 100 Hot, Intensive + Walk-in scores 85 Hot, IELTS + Website scores 85 Hot, IELTS + Walk-in scores 70 Warm, Kids/Teens + Website score 60 Warm, and Kids/Teens + Walk-in score 45 Cold. The audited production tag list does not yet include IELTS 6.0 Intensive; create that tag through normal CRM configuration only if the course is actually offered. Check equivalent email and phone/mobile formats, salesperson/manager access, queue ordering, tier filters, and the existing WordPress intake. Native Probability stays separate.
 
 Known deployment checks: actual production image/architecture, mounts, custom fields/views, CRM security rules, source/tag inventory, backups and capacity must be verified by the administrator. No production deployment is included. Assignment round-robin, SLA enforcement, fuzzy matching, historical score audit and A4.9.2 dashboard are outside scope.

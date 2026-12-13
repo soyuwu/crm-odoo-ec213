@@ -1,12 +1,16 @@
 # Triển khai qua Git với Dockerfile
 
-Addon nằm tại `addons/vus_crm_lead_quality`, dùng mount `./addons:/mnt/extra-addons` có sẵn trên EC2. Khi pull code, Odoo đọc addon từ thư mục này; không cần thêm mount hoặc giải nén ZIP.
+Hai addon nằm tại `addons/vus_crm_lead_quality` và `addons/vus_crm_lead_review`, dùng mount `./addons:/mnt/extra-addons` có sẵn trên EC2. Khi pull code, Odoo đọc addon từ thư mục này; không cần thêm mount hoặc giải nén ZIP. Lead Review PDF phụ thuộc Lead Quality và bổ sung model phiếu đánh giá cùng báo cáo PDF.
 
 `dockerfile` kế thừa `odoo:17.0`, cài các gói khai báo trong `requirements-extra.txt`, rồi chạy bằng user `odoo`. Dependency thêm được cài vào `/opt/odoo-extra-python` và đưa vào `PYTHONPATH`; không thay trực tiếp các file package do hệ điều hành quản lý. Dependency mới vẫn có thể xung đột phiên bản với Odoo, nên cần pin và kiểm thử.
 
 **Addon này không cần thêm gói pip.** `requirements-extra.txt` hiện chỉ có chú thích. Không thêm các thư viện đoán từ tên lỗi; xác định package thực tế, phiên bản tương thích và ghi vào file khi cần. `.dockerignore` chỉ cho Dockerfile và requirements vào build context, tránh gửi config, secret, dữ liệu PostgreSQL hay backup vào build.
 
 Service `web` dùng `build: {context: ., dockerfile: dockerfile}` và image riêng `vus-odoo:17.0-local`. Service `db`, `PGDATA`, bind mount dữ liệu, named volume filestore, tên container, mạng mặc định và secret mounts được giữ nguyên. Không thêm `name:`/`-p` mới vào production.
+
+Audit production đã xác nhận project `crm-odoo-ec213`, Odoo `17.0-20260908`, PostgreSQL `15.20`, CPU `aarch64`, và `addons_path` có `/mnt/extra-addons`. Tài khoản `ubuntu` cần `sudo` để truy cập Docker. Máy có khoảng 1.8 GiB RAM, chỉ 181 MiB khả dụng tại thời điểm audit và chưa có swap: dùng khung bảo trì, dừng riêng Odoo trước khi build/cài và kiểm tra lại RAM. Không chạy đồng thời Odoo web với tiến trình cài module.
+
+Chủ hệ thống đã xác nhận mapping production: Website tương ứng WordPress (45 điểm), Walk-in tương ứng nhập tay (30 điểm), Kids và Teens thuộc nhóm khóa khác (15 điểm). Code dùng alias tên chính xác, không hard-code ID hoặc đổi tên master data. High Priority không phải tag khóa học và không cộng điểm; các nguồn khác ngoài mapping vẫn nhận 0 điểm nguồn. Bản audit chưa có module này nên lần cài đầu sẽ tính các field mới cho lead hiện có. Nếu module đã được cài trước khi thay mapping, cần migration/recompute rõ ràng cho điểm lưu sẵn.
 
 ## Dữ liệu có mất khi rebuild không?
 
@@ -38,26 +42,60 @@ Nếu lệnh đầu in đường dẫn bí mật/dữ liệu, xử lý việc un
 
 Review diff, commit và push code theo branch hiện tại. Không commit `.env`, database hoặc cấu hình chứa mật khẩu. Không cần đổi code addon thành file ZIP để deploy qua Git; commit thư mục `addons/vus_crm_lead_quality`.
 
+## Backup trước lần cài đầu hoặc nâng cấp
+
+Backup không phải điều kiện kỹ thuật để Docker rebuild. Tuy nhiên, Install/Upgrade addon thay đổi schema và dữ liệu tính toán trong database, nên cần bản phục hồi trước khi thực hiện trên dữ liệu thật. `pg_dump` sao lưu database; filestore chứa file đính kèm cần được giữ cùng thời điểm. Chỉ sao lưu PostgreSQL là chưa đủ cho Odoo.
+
+Trong khung bảo trì, chạy khối sau **trước khi pull code**. Khối lệnh dừng riêng Odoo, giữ PostgreSQL chạy và dừng ngay nếu một bước lỗi. Odoo vẫn dừng khi khối kết thúc để tiếp tục triển khai; người dùng và tích hợp sẽ tạm thời không gọi được API Odoo trong thời gian này.
+
+```bash
+(
+  set -e
+  cd ~/crm-odoo-ec213
+  umask 077
+  backup_dir="$PWD/backups/before-lead-quality-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$backup_dir"
+
+  sudo docker compose stop web
+  sudo docker exec odoo-db pg_dump -U odoo -d vus_odoo -Fc > "$backup_dir/vus_odoo.dump"
+  test -s "$backup_dir/vus_odoo.dump"
+  sudo docker cp odoo-web:/var/lib/odoo/filestore/vus_odoo "$backup_dir/filestore"
+  sudo tar -czf "$backup_dir/config-addons.tar.gz" config addons docker-compose.yml dockerfile odoo_pg_pass
+  if [ -f requirements-extra.txt ]; then
+    cp requirements-extra.txt "$backup_dir/requirements-extra.txt"
+  fi
+  git rev-parse HEAD > "$backup_dir/git-commit.txt"
+  sudo docker inspect odoo-web --format '{{.Image}}' > "$backup_dir/odoo-image-id.txt"
+  sudo docker exec -i odoo-db pg_restore --list < "$backup_dir/vus_odoo.dump" > "$backup_dir/dump-contents.txt"
+  printf 'Backup saved: %s\n' "$backup_dir"
+)
+```
+
+Kiểm tra danh mục dump chỉ xác nhận archive đọc được, không thay thế cho thử restore trên môi trường riêng. Giữ một bản sao backup ở nơi riêng an toàn; không commit hoặc gửi file backup vì chứa dữ liệu và secret. Nếu một bước báo lỗi, chưa pull/cài/upgrade và cần mở lại dịch vụ thì dùng `sudo docker compose start web` từ checkout hiện tại, rồi xử lý backup trước.
+
 ## Sau khi pull trên EC2
 
-Chạy trong checkout production hiện tại, giữ nguyên project đã dùng:
+Sao lưu đồng bộ database + filestore/config/code trước. Trong khung bảo trì, chạy tại checkout production hiện tại, giữ nguyên project đã dùng:
 
 ```bash
 cd ~/crm-odoo-ec213
 git pull --ff-only
-docker compose config --quiet
-docker compose build web
+sudo docker compose config --quiet
+sudo docker compose stop web
+free -h
+sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+sudo docker compose build web
 ```
 
-Build image trong lúc Odoo cũ vẫn hoạt động. Nếu build lỗi, dừng xử lý tại đó, container đang chạy chưa bị thay. Không dùng `--pull` để vô tình nâng patch Odoo trong cùng một thay đổi; nếu muốn khóa base image tuyệt đối, xác minh digest của image production rồi pin digest tương ứng. Tag `odoo:17.0` có thể thay đổi theo thời gian.
+Chỉ build khi RAM khả dụng đã đủ sau khi dừng web; nếu vẫn sát giới hạn, cần giải quyết tài nguyên trước. Nếu build lỗi, chưa cài/nâng cấp module thì container web cũ vẫn còn để khôi phục bằng `sudo docker compose start web` sau khi kiểm tra code/config tương thích. Không dùng `--pull` để vô tình nâng patch Odoo trong cùng một thay đổi; nếu muốn khóa base image tuyệt đối, xác minh digest của image production rồi pin digest tương ứng. Tag `odoo:17.0` có thể thay đổi theo thời gian.
 
 Sau khi có backup và vào khung bảo trì, có hai cách cài. Chọn **một** cách:
 
 ### Cách A: cài bằng Apps
 
 ```bash
-docker compose up -d --no-deps --force-recreate web
-docker compose logs --tail=100 web
+sudo docker compose up -d --no-deps --force-recreate web
+sudo docker compose logs --tail=100 web
 ```
 
 Bật chế độ nhà phát triển → Apps → Update Apps List → bỏ bộ lọc Apps-only nếu cần → tìm VUS CRM Lead Quality → Install. Đợt sau khi module đã cài, chọn Upgrade thay vì Install. `--force-recreate` bảo đảm Odoo nạp lại code bind-mounted kể cả khi Docker build dùng cache và image không đổi. Chỉ service web được tạo lại; PostgreSQL vẫn chạy.
@@ -65,18 +103,20 @@ Bật chế độ nhà phát triển → Apps → Update Apps List → bỏ bộ
 ### Cách B: cài bằng CLI trong bảo trì
 
 ```bash
-docker compose stop web
-docker compose run --rm --no-deps -T web odoo -c /etc/odoo/odoo.conf -d vus_odoo -i vus_crm_lead_quality --without-demo=all --workers=0 --stop-after-init --no-http
+sudo docker compose stop web
+sudo docker compose run --rm --no-deps -T web odoo -c /etc/odoo/odoo.conf -d vus_odoo -i vus_crm_lead_quality --without-demo=all --workers=0 --stop-after-init --no-http
 ```
 
 Chỉ khi lệnh trên thành công mới chạy:
 
 ```bash
-docker compose up -d --no-deps --force-recreate web
-docker compose logs --tail=100 web
+sudo docker compose up -d --no-deps --force-recreate web
+sudo docker compose logs --tail=100 web
 ```
 
 Thay `-i` bằng `-u` khi nâng cấp module đã cài. Không chạy test suite trên `vus_odoo`; không chạy maintenance CLI cùng lúc với Odoo web/worker dùng cùng database. Nếu lệnh cài/upgrade lỗi, lưu phần lỗi và xử lý/rollback trước khi mở lại dịch vụ.
+
+Nếu cần cài module phiếu/PDF, dùng `-i vus_crm_lead_review` trong lệnh maintenance trên, hoặc cài **VUS CRM Lead Review PDF** qua Apps. Dependency sẽ cài Lead Quality nếu chưa có. Khi nâng cấp cả hai module đã cài, dùng `-u vus_crm_lead_quality,vus_crm_lead_review`. Model phiếu Python hiển thị trong Technical → Models nhưng không phải model tạo bằng Studio; xem tài liệu addon về tiêu chí bài tập.
 
 `docker compose up -d` không tự Install/Upgrade module. Thay file Python cần nạp lại process; thay XML/field/schema cần module upgrade theo hướng dẫn trên. Thay mapping hằng số còn cần migration recompute như tài liệu addon đã ghi.
 

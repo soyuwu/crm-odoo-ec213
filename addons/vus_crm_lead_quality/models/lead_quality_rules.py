@@ -12,8 +12,18 @@ COURSE_POINTS = {
     "english communication": 25,
     "other course": 15,
     "khóa học khác": 15,
+    "kids": 15,
+    "teens": 15,
 }
-SOURCE_POINTS = {"wordpress": 45, "manual": 30, "nhập tay": 30}
+# Production aliases confirmed by the owner: Website is exclusively WordPress,
+# and Walk-in is manual entry. Other existing UTM sources remain unmapped.
+SOURCE_POINTS = {
+    "wordpress": 45,
+    "website": 45,
+    "manual": 30,
+    "nhập tay": 30,
+    "walk-in": 30,
+}
 
 
 def normalize_email(value):

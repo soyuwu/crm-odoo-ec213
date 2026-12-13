@@ -7,7 +7,7 @@ Use this checklist when deploying through the workflow in `GIT_DEPLOYMENT.md`.
 - [ ] Confirm actual Odoo **Community 17** image/version, PostgreSQL major and platform. Local evidence is Linux amd64; ARM execution on EC2 was not tested. The addon contains only Python/XML and uses no native extra dependencies.
 - [ ] Confirm production service names, the `./addons:/mnt/extra-addons` mount, `addons_path`, file ownership, Compose project name and current addon version.
 - [ ] Check for conflicting `vus_*` fields, addon names, inherited views, CRM customizations and modified ACL/record rules. Test on staging with the actual security configuration.
-- [ ] Confirm the tag/source aliases in `addons/vus_crm_lead_quality/README.md` against real master data. Reuse records; create only missing approved entries through normal configuration. Confirm whether Website truly means WordPress before adding that alias.
+- [ ] Verify the confirmed production aliases in `addons/vus_crm_lead_quality/README.md`: Website = WordPress, Walk-in = manual entry, Kids/Teens = other courses. Reuse existing records; create only missing approved entries through normal configuration.
 - [ ] Confirm existing WordPress payload maps `source_id` to WordPress and course `tag_ids` explicitly. Verify manual source selection. Do not change endpoints or infer channels from creators.
 - [ ] Verify multi-company policy and user access with real roles on staging; count differences across roles are expected.
 - [ ] Review normalization limitations, shared-parent cases and fixed score weights with the business owner.
@@ -18,11 +18,11 @@ Use this checklist when deploying through the workflow in `GIT_DEPLOYMENT.md`.
 ## Deployment — only after separate approval
 
 1. Back up the database and synchronized filestore, config and current addon set. Verify the backup is restorable before starting.
-2. Pull the reviewed release into the existing checkout. Confirm `addons/vus_crm_lead_quality/__manifest__.py` exists and Odoo can read the addon. Build the web image as described in `GIT_DEPLOYMENT.md`; preserve server-local config and secrets.
+2. Pull the reviewed release into the existing checkout. Confirm the manifests for `addons/vus_crm_lead_quality` and, if deploying PDF reviews, `addons/vus_crm_lead_review` exist and Odoo can read them. Build the web image as described in `GIT_DEPLOYMENT.md`; preserve server-local config and secrets.
 3. Confirm the existing `addons_path` includes that mount. If a mount change is needed, prepare a minimal separate change for review; preserve networks, volumes, services and WordPress aliases.
 4. In the approved maintenance window use Apps → Update Apps List, remove the Apps-only filter if needed, locate VUS CRM Lead Quality and Install. For CLI maintenance, stop all Odoo web/worker processes using the target database first, leave PostgreSQL running, and use the administrator-verified service/config/database. Never repurpose the test commands by blindly replacing database names.
 5. On subsequent releases, upgrade only this module using the approved deployment mechanism. A rule-table-only change must include explicit stored-score recomputation in a reviewed migration.
-6. Verify logs, existing leads, normalized keys, source/tag recomputation, score 100/85 examples, priority queue, ordinary salesperson access, companies, and the next real WordPress intake through the unchanged integration.
+6. Verify logs, existing leads, normalized keys, source/tag recomputation, score 100/85 examples, priority queue, ordinary salesperson access, companies, and the next real WordPress intake through the unchanged integration. If PDF reviews are installed, check a completed review, Vietnamese PDF text, reviewer/company permissions, and the new model in Technical → Models.
 7. Record deployed Git commit, addon version, operator, timestamp and acceptance evidence.
 
 ## Rollback

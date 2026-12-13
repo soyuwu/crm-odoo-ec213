@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_lead_review" model="report.paperformat">
+        <field name="name">VUS Lead Review A4 Landscape</field>
+        <field name="format">A4</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">10</field>
+        <field name="margin_bottom">10</field>
+        <field name="margin_left">10</field>
+        <field name="margin_right">10</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+    <record id="action_report_lead_review" model="ir.actions.report">
+        <field name="name">Phiếu đánh giá chất lượng Lead</field>
+        <field name="model">vus.crm.lead.review</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vus_crm_lead_review.report_lead_review</field>
+        <field name="report_file">vus_crm_lead_review.report_lead_review</field>
+        <field name="binding_model_id" ref="model_vus_crm_lead_review"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_lead_review"/>
+        <field name="groups_id" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
+        <field name="print_report_name">'Phieu-danh-gia-%s' % object.name</field>
+        <field name="attachment_use" eval="False"/>
+    </record>
+    <template id="report_lead_review">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.basic_layout">
+                    <style>
+                        .vus-review-page { font-family: 'DejaVu Sans', sans-serif; color: #ededed; background: #101010; padding: 5mm; }
+                        .vus-review-card { background: #1c1c1c; border: 1px solid #454545; border-radius: 6mm; padding: 7mm; }
+                        .vus-review-card table { width: 100%; border-collapse: collapse; color: #ededed; }
+                        .vus-review-card table, .vus-review-card thead, .vus-review-card tbody, .vus-review-card tfoot, .vus-review-card tr, .vus-review-card td, .vus-review-card th { border: 0 !important; outline: 0 !important; box-shadow: none !important; }
+                        .vus-review-card td { vertical-align: top; }
+                        .vus-review-title { font-size: 16pt; font-weight: bold; margin: 0; }
+                        .vus-review-status { display: inline-block; padding: 1.5mm 3mm; border-radius: 5mm; background: #123d27; color: #00d26a; font-size: 10pt; white-space: nowrap; }
+                        .vus-review-rule { border-top: 1px solid #444; margin: 7mm 0; }
+                        .vus-review-label { font-size: 11pt; color: #d0d0d0; margin-bottom: 1.5mm; }
+                        .vus-review-value { font-size: 13pt; line-height: 1.5; word-wrap: break-word; }
+                        .vus-review-row td { width: 50%; padding: 0 8mm 5mm 0; }
+                        .vus-review-link { color: #24acff; }
+                        .vus-review-score { color: #00cc65; font-size: 22pt; font-weight: bold; }
+                        .vus-review-meter { background: #2c2c2c; height: 1mm; margin-top: 4mm; width: 100%; }
+                        .vus-review-meter-fill { background: #00cc65; height: 1mm; }
+                        .vus-review-warning { background: #453614; color: #ffd16a; }
+                        .vus-review-note { font-size: 12pt; line-height: 1.65; white-space: pre-wrap; word-wrap: break-word; }
+                        .vus-review-footnote { font-size: 8pt; color: #a9a9a9; margin-top: 5mm; }
+                    </style>
+                    <div class="page vus-review-page">
+                        <div class="vus-review-card">
+                            <table>
+                                <tr>
+                                    <td><h2 class="vus-review-title">Phiếu đánh giá chất lượng Lead</h2></td>
+                                    <td style="text-align: right;"><span class="vus-review-status">Đã đánh giá</span></td>
+                                </tr>
+                            </table>
+                            <div class="vus-review-rule"/>
+                            <table>
+                                <tr class="vus-review-row">
+                                    <td>
+                                        <div class="vus-review-label">Mã phiếu</div>
+                                        <div class="vus-review-value"><strong t-field="o.name"/></div>
+                                    </td>
+                                    <td>
+                                        <div class="vus-review-label">Lead liên kết</div>
+                                        <div class="vus-review-value vus-review-link" t-field="o.lead_name"/>
+                                    </td>
+                                </tr>
+                                <tr class="vus-review-row">
+                                    <td>
+                                        <div class="vus-review-label">Người đánh giá</div>
+                                        <div class="vus-review-value" t-field="o.reviewer_name"/>
+                                    </td>
+                                    <td>
+                                        <div class="vus-review-label">Nguồn Lead</div>
+                                        <div class="vus-review-value" t-field="o.source_name"/>
+                                    </td>
+                                </tr>
+                                <tr class="vus-review-row">
+                                    <td>
+                                        <div class="vus-review-label">Điểm chất lượng</div>
+                                        <div class="vus-review-score"><span t-field="o.quality_score"/>/100</div>
+                                        <div class="vus-review-meter">
+                                            <div class="vus-review-meter-fill" t-attf-style="width: {{ o.quality_score }}%;"/>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="vus-review-label">Kiểm tra trùng lặp</div>
+                                        <span t-if="not o.duplicate_count" class="vus-review-status">Không phát hiện trùng</span>
+                                        <span t-else="" class="vus-review-status vus-review-warning">
+                                            Có <span t-field="o.duplicate_count"/> lead có khả năng trùng
+                                        </span>
+                                    </td>
+                                </tr>
+                            </table>
+                            <div class="vus-review-rule"/>
+                            <div class="vus-review-label">Ghi chú</div>
+                            <div class="vus-review-note" t-out="o.notes or 'Chưa có ghi chú.'"/>
+                            <div class="vus-review-footnote">
+                                Đánh giá lúc <span t-field="o.reviewed_at"/> · Kết quả trùng lặp trong phạm vi quyền người đánh giá.
+                                <span t-if="not o.lead_id"> Lead gốc đã được xóa hoặc gộp.</span>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
