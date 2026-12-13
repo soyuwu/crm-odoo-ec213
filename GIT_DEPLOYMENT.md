@@ -19,7 +19,7 @@ Rebuild/recreate container web giữ các mount. Trong cấu hình hiện tại:
 | Dữ liệu | Nơi lưu bền vững |
 |---|---|
 | Database | `./data/postgres`, mount vào `/var/lib/postgresql/data/pgdata` |
-| Filestore/attachments và session | Named volume `odoo-web-data`, mount vào `/var/lib/odoo` |
+| Filestore/attachments và session | Named volume `odoo-web-data`, mount vào `/var/lib/odoo`, nếu `data_dir` thực tế nằm trong mount này (kiểm tra bên dưới) |
 | Addon | `./addons` trên EC2 |
 | Config, mật khẩu | File local không commit: `config/odoo.conf`, `odoo_pg_pass` |
 
@@ -46,6 +46,8 @@ Review diff, commit và push code theo branch hiện tại. Không commit `.env`
 
 Backup không phải điều kiện kỹ thuật để Docker rebuild. Tuy nhiên, Install/Upgrade addon thay đổi schema và dữ liệu tính toán trong database, nên cần bản phục hồi trước khi thực hiện trên dữ liệu thật. `pg_dump` sao lưu database; filestore chứa file đính kèm cần được giữ cùng thời điểm. Chỉ sao lưu PostgreSQL là chưa đủ cho Odoo.
 
+Kết quả kiểm tra production ngày 13/12/2026: `data_dir=/var/lib/odoo/.local/share/Odoo`, filestore của `vus_odoo` là `/var/lib/odoo/.local/share/Odoo/filestore/vus_odoo`, `exists=True`. Thư mục này nằm trong named volume đang mount tại `/var/lib/odoo`. Lỗi backup trước đó do dùng sai đường dẫn `/var/lib/odoo/filestore/vus_odoo`; không cần sửa `data_dir` hoặc di chuyển dữ liệu. Khối dưới vẫn đọc cấu hình thực tế để tránh phụ thuộc vào đường dẫn cố định.
+
 Trong khung bảo trì, chạy khối sau **trước khi pull code**. Khối lệnh dừng riêng Odoo, giữ PostgreSQL chạy và dừng ngay nếu một bước lỗi. Odoo vẫn dừng khi khối kết thúc để tiếp tục triển khai; người dùng và tích hợp sẽ tạm thời không gọi được API Odoo trong thời gian này.
 
 ```bash
@@ -56,10 +58,24 @@ Trong khung bảo trì, chạy khối sau **trước khi pull code**. Khối l�
   backup_dir="$PWD/backups/before-lead-quality-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$backup_dir"
 
+  odoo_image_id=$(sudo docker inspect odoo-web --format '{{.Image}}')
+  filestore_path=$(sudo docker run --rm -i --pull=never --network none \
+    --volumes-from odoo-web:ro --entrypoint python3 "$odoo_image_id" - <<'PY'
+import os
+from odoo.tools.config import configmanager
+config = configmanager('/etc/odoo/odoo.conf')
+path = config.filestore('vus_odoo')
+if not os.path.isdir(path):
+    raise SystemExit('Filestore directory not found: ' + path)
+print(path)
+PY
+  )
+  printf '%s\n' "$filestore_path" > "$backup_dir/filestore-path.txt"
+
   sudo docker compose stop web
   sudo docker exec odoo-db pg_dump -U odoo -d vus_odoo -Fc > "$backup_dir/vus_odoo.dump"
   test -s "$backup_dir/vus_odoo.dump"
-  sudo docker cp odoo-web:/var/lib/odoo/filestore/vus_odoo "$backup_dir/filestore"
+  sudo docker cp "odoo-web:$filestore_path" "$backup_dir/filestore"
   sudo tar -czf "$backup_dir/config-addons.tar.gz" config addons docker-compose.yml dockerfile odoo_pg_pass
   if [ -f requirements-extra.txt ]; then
     cp requirements-extra.txt "$backup_dir/requirements-extra.txt"
@@ -73,18 +89,30 @@ Trong khung bảo trì, chạy khối sau **trước khi pull code**. Khối l�
 
 Kiểm tra danh mục dump chỉ xác nhận archive đọc được, không thay thế cho thử restore trên môi trường riêng. Giữ một bản sao backup ở nơi riêng an toàn; không commit hoặc gửi file backup vì chứa dữ liệu và secret. Nếu một bước báo lỗi, chưa pull/cài/upgrade và cần mở lại dịch vụ thì dùng `sudo docker compose start web` từ checkout hiện tại, rồi xử lý backup trước.
 
+Lệnh xác định filestore dùng đúng image của container hiện tại và các mount ở chế độ chỉ đọc, không khởi động Odoo hoặc kết nối database. Cách đọc cấu hình này áp dụng cho command đã audit: `odoo -c /etc/odoo/odoo.conf`, không override user hoặc `data_dir` qua CLI. Odoo đặt filestore tại `<data_dir>/filestore/<database>`; không giả định luôn là `/var/lib/odoo/filestore`. Nếu không tìm thấy thư mục, dừng triển khai để xác minh đường dẫn và nơi lưu attachment, không tạo thư mục rỗng để bỏ qua lỗi. Nếu đường dẫn nằm ngoài `/var/lib/odoo`, cần kiểm tra mount chứa dữ liệu trước khi recreate container. Không đổi `data_dir` chỉ để khớp lệnh backup. Nếu đã mở lại web sau backup lỗi, chạy lại toàn bộ backup để database và filestore cùng thời điểm dừng ghi.
+
 ## Sau khi pull trên EC2
 
 Sao lưu đồng bộ database + filestore/config/code trước. Trong khung bảo trì, chạy tại checkout production hiện tại, giữ nguyên project đã dùng:
 
 ```bash
 cd ~/crm-odoo-ec213
+umask 022
 git pull --ff-only
 sudo docker compose config --quiet
 sudo docker compose stop web
 free -h
 sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
 sudo docker compose build web
+```
+
+Chỉ dùng `umask 077` trong subshell backup chứa dữ liệu/secret. Khi pull mã nguồn dùng `umask 022`: production đã gặp thư mục addon `700`, file `600` do pull dưới `umask 077`, khiến user `odoo` không đọc được module dù container vẫn chạy. Đổi umask không sửa quyền file đã tồn tại. Nếu gặp đúng trường hợp này, sửa quyền riêng hai addon (không áp dụng cho config, secret, database hoặc backups):
+
+```bash
+find addons/vus_crm_lead_quality addons/vus_crm_lead_review \
+  -type d -exec chmod 755 {} +
+find addons/vus_crm_lead_quality addons/vus_crm_lead_review \
+  -type f -exec chmod 644 {} +
 ```
 
 Chỉ build khi RAM khả dụng đã đủ sau khi dừng web; nếu vẫn sát giới hạn, cần giải quyết tài nguyên trước. Nếu build lỗi, chưa cài/nâng cấp module thì container web cũ vẫn còn để khôi phục bằng `sudo docker compose start web` sau khi kiểm tra code/config tương thích. Không dùng `--pull` để vô tình nâng patch Odoo trong cùng một thay đổi; nếu muốn khóa base image tuyệt đối, xác minh digest của image production rồi pin digest tương ứng. Tag `odoo:17.0` có thể thay đổi theo thời gian.
@@ -107,7 +135,14 @@ sudo docker compose stop web
 sudo docker compose run --rm --no-deps -T web odoo -c /etc/odoo/odoo.conf -d vus_odoo -i vus_crm_lead_quality --without-demo=all --workers=0 --stop-after-init --no-http
 ```
 
-Chỉ khi lệnh trên thành công mới chạy:
+Sau khi lệnh trên thành công, kiểm tra database đã ghi nhận module trước khi mở web; chỉ exit code của lệnh Odoo chưa đủ xác nhận cài đặt:
+
+```bash
+sudo docker exec odoo-db psql -X -U odoo -d vus_odoo -c \
+  "SELECT name, state FROM ir_module_module WHERE name IN ('vus_crm_lead_quality', 'vus_crm_lead_review');"
+```
+
+Module vừa cài phải có `state = installed`; khi cài Lead Review PDF phải có đủ hai dòng `installed`. Nếu thiếu module hoặc trạng thái khác, xử lý lỗi trước. Khi trạng thái đã đúng mới chạy:
 
 ```bash
 sudo docker compose up -d --no-deps --force-recreate web

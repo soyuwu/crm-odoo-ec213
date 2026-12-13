@@ -1,6 +1,6 @@
 {
     "name": "VUS CRM Lead Review PDF",
-    "version": "17.0.1.0.0",
+    "version": "17.0.1.0.1",
     "summary": "Phiếu đánh giá chất lượng Lead và báo cáo PDF",
     "description": "Lead quality review records with CRM links, frozen evaluation results, and a Vietnamese QWeb PDF report. Implemented in Python/XML for Odoo Community; not an Odoo Studio customization.",
     "category": "Sales/CRM",

@@ -16,7 +16,10 @@ class LeadQualityReview(models.Model):
         "res.users", "Người đánh giá", required=True, readonly=True,
         default=lambda self: self.env.user, copy=False, ondelete="restrict", index=True,
     )
-    company_id = fields.Many2one("res.company", "Công ty", required=True, readonly=True, copy=False, index=True)
+    company_id = fields.Many2one(
+        "res.company", "Công ty", required=True, readonly=True,
+        default=lambda self: self.env.company, copy=False, index=True,
+    )
     state = fields.Selection(
         [("draft", "Nháp"), ("done", "Đã đánh giá")],
         string="Trạng thái", required=True, default="draft", readonly=True, copy=False, index=True,
@@ -54,6 +57,13 @@ class LeadQualityReview(models.Model):
         # Use Odoo's SQL-backed rule filter so direct browse/read/write/RPC and
         # report URLs enforce the extra linked-lead condition above as well.
         return self._filter_access_rules(operation)
+
+    @api.onchange("lead_id")
+    def _onchange_lead_company(self):
+        # The client validates required fields before create() assigns company.
+        # Show the same company that create() will derive, including shared leads.
+        for review in self:
+            review.company_id = review.lead_id.company_id or self.env.company
 
     @api.model_create_multi
     def create(self, vals_list):

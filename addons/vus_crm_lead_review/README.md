@@ -26,6 +26,8 @@ Sau khi lệnh thành công, bật lại web theo hướng dẫn gốc. Với mo
 
 ## Sử dụng
 
+Trường Công ty tự điền theo công ty của lead; với lead dùng chung, lấy công ty đang chọn của người tạo phiếu. Bản `17.0.1.0.1` sửa lỗi form báo “Trường không hợp lệ: Công ty” cho tài khoản có quyền đa công ty: giá trị được điền ngay trên form trước khi lưu. Server vẫn tự xác định công ty khi tạo, không nhận giá trị công ty do RPC/import ghi đè. Khi cập nhật từ `17.0.1.0.0`, upgrade `vus_crm_lead_review`, tải lại trình duyệt và mở lại form mới.
+
 1. Mở lead/cơ hội → **Tạo phiếu đánh giá**, hoặc CRM → **Phiếu đánh giá Lead** → Mới và chọn lead.
 2. Nhập ghi chú, lưu. Mã phiếu tự sinh `LQR-0001`, `LQR-0002`…; người đánh giá là tài khoản tạo phiếu. Sequence có thể có khoảng trống khi giao dịch bị hủy.
 3. Ở trạng thái Nháp có thể sửa ghi chú và bấm **Cập nhật từ lead** để lấy lại điểm/nguồn/kết quả trùng theo quyền hiện tại.
