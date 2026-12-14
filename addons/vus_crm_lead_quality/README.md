@@ -1,8 +1,35 @@
 # VUS CRM Lead Quality
 
-Odoo Community 17 addon, version 17.0.1.0.0, LGPL-3. Dependency: `crm` only. Copyright 2026 VUS CRM Group 09. See LICENSE and COPYING.
+Odoo Community 17 addon, version 17.0.2.0.0, LGPL-3. Dependencies: `crm`, `product`. Copyright 2026 VUS CRM Group 09. See LICENSE and COPYING.
 
-Extends `crm.lead`; adds no model, ACL, scheduled job, JavaScript or Python dependency. Detects possible duplicates and assigns deterministic business priority. Does not replace predictive probability, assignment, stages or the standard manual Merge action. Never merges, deletes or archives records automatically.
+Extends `crm.lead` and `crm.stage`, and adds `vus.crm.exam.booking` with CRM-scoped access. Detects possible duplicates, assigns deterministic business priority and books entrance/mock exams on opportunities. No scheduled job, JavaScript or external Python dependency. Does not replace predictive probability, assignment or the standard manual Merge action. Never merges, deletes or archives leads automatically.
+
+## Đặt lịch kiểm tra đầu vào / Thi thử
+
+Sau khi cập nhật code, **Upgrade VUS CRM Lead Quality** để tạo model, quyền và giao diện mới. Lần đầu cài/nâng cấp lên phiên bản này, stage hiện có mang tên gốc chính xác **Đặt lịch kiểm tra đầu vào** được gán loại **Kiểm tra đầu vào** nếu chưa có cấu hình. Không tự tạo stage. Các lần nâng cấp sau giữ nguyên cấu hình quản trị viên.
+
+Nếu stage được tạo sau khi nâng cấp, tên khác hoặc chỉ bản dịch có tên này: **CRM → Cấu hình → Giai đoạn → chọn stage → Loại lịch thi = Kiểm tra đầu vào**. Với stage thi thử, chọn **Thi thử**. Để trống để ẩn nút. Cấu hình theo từng stage nên vẫn hoạt động sau khi đổi tên, và hỗ trợ các stage riêng của từng đội bán hàng.
+
+1. Chuyển lead thành **Cơ hội**, rồi chuyển sang stage đã cấu hình.
+2. Bấm **Đặt lịch kiểm tra đầu vào** hoặc **Đặt lịch thi thử** trên đầu form cơ hội.
+3. Chọn **Khóa học / Sản phẩm**, **Bắt đầu**, **Kết thúc**; tùy chọn địa điểm/link thi và ghi chú. Bấm **Lưu**. Hủy/đóng form mà không lưu sẽ không tạo lịch.
+4. Xem lịch ở tab **Lịch kiểm tra / Thi thử**, nút **Lịch thi**, hoặc menu **CRM → Lịch kiểm tra / Thi thử**. Menu hỗ trợ lịch tuần và danh sách; mở lịch để đổi giờ hoặc cập nhật **Đã thi / Đã hủy**. Lịch vẫn xem/sửa được khi cơ hội chuyển stage khác.
+
+Khóa học dùng sản phẩm `product.product` đang hoạt động, có thể bán và thuộc cùng công ty với cơ hội hoặc dùng chung. Cần tạo sản phẩm trước bằng tài khoản có quyền quản lý sản phẩm; các CRM tag chấm điểm không tự chuyển thành sản phẩm. Ngày giờ hiển thị theo múi giờ người dùng Odoo; nên đặt **Asia/Ho_Chi_Minh** cho nhân viên tại Việt Nam.
+
+Lịch mới chỉ được tạo cho cơ hội đang hoạt động tại stage có loại thi tương ứng. Máy chủ kiểm tra lại stage lúc lưu, yêu cầu giờ bắt đầu trong tương lai và giờ kết thúc sau giờ bắt đầu. Nhân viên chỉ xem lịch của cơ hội mình được đọc và chỉ tạo/sửa khi được sửa cơ hội; quyền tùy chỉnh và nhiều công ty vẫn áp dụng. Nhân viên hủy bằng trạng thái, quản lý CRM mới có quyền xóa lịch. Cơ hội và loại thi của lịch đã lưu không được đổi; hãy hủy và tạo lịch mới khi cần đổi loại thi.
+
+Đây là lịch thi riêng trong CRM, chọn ngày giờ trực tiếp; chưa có danh sách ca thi có sẵn, sức chứa phòng/giám thị, kiểm tra trùng giờ hay đồng bộ sang `calendar.event`. Không gửi thư mời hoặc email tự động. Một cơ hội có thể có nhiều lịch. Gộp cơ hội bằng chức năng CRM chuẩn chuyển lịch về cơ hội được giữ lại, có kiểm tra quyền và công ty. Xóa trực tiếp cơ hội sẽ xóa các lịch phụ thuộc.
+
+### Kiểm tra trên database thử nghiệm
+
+Chạy bộ kiểm tra Odoo trên database riêng có các addon này trong addons path:
+
+```bash
+odoo -d vus_exam_test -i vus_crm_lead_quality --test-enable --test-tags /vus_crm_lead_quality --stop-after-init
+```
+
+Bộ kiểm tra gồm tạo qua form, lịch sử sau đổi stage/gộp cơ hội, lead/stage không hợp lệ, form cũ sau đổi stage, thi thử, thời gian sai, sản phẩm khác công ty, quyền theo cơ hội/quy tắc tùy chỉnh và đổi/hủy lịch. Kiểm tra thêm giao diện thật: kéo cơ hội qua stage ở Kanban rồi mở form; nút chỉ hiện đúng stage, popup chọn sản phẩm/giờ thi, múi giờ, lịch tuần và danh sách. Trên bản sao database cũ, nâng cấp bằng `-u vus_crm_lead_quality` và xác nhận các chức năng chấm điểm, trùng lead, phiếu PDF vẫn hoạt động.
 
 ## Install and upgrade
 

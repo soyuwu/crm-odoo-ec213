@@ -1,4 +1,5 @@
 from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 from odoo.osv import expression
 
 from .lead_quality_rules import normalize_email, normalize_phone, score_lead
@@ -6,6 +7,50 @@ from .lead_quality_rules import normalize_email, normalize_phone, score_lead
 
 class CrmLead(models.Model):
     _inherit = "crm.lead"
+
+    vus_exam_type = fields.Selection(related="stage_id.vus_exam_type", readonly=True)
+    vus_exam_booking_ids = fields.One2many("vus.crm.exam.booking", "lead_id", string="Lịch thi", copy=False)
+
+    def _vus_check_exam_booking_allowed(self):
+        if len(self) != 1:
+            raise UserError(_("Vui lòng chọn một cơ hội có thể truy cập."))
+        self.check_access_rights("write")
+        self.check_access_rule("write")
+        if not self.active or self.type != "opportunity" or not self.vus_exam_type:
+            raise UserError(_("Chỉ đặt lịch cho cơ hội đang hoạt động tại giai đoạn đã cấu hình loại lịch thi."))
+
+    def action_vus_book_exam(self):
+        self._vus_check_exam_booking_allowed()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Đặt lịch kiểm tra đầu vào") if self.vus_exam_type == "entrance" else _("Đặt lịch thi thử"),
+            "res_model": "vus.crm.exam.booking",
+            "view_mode": "form",
+            "views": [(self.env.ref("vus_crm_lead_quality.exam_booking_form").id, "form")],
+            "target": "new",
+            "context": {
+                "default_lead_id": self.id,
+                "default_exam_type": self.vus_exam_type,
+            },
+        }
+
+    def action_vus_view_exam_bookings(self):
+        self.ensure_one()
+        self.check_access_rights("read")
+        self.check_access_rule("read")
+        action = self.env["ir.actions.actions"]._for_xml_id("vus_crm_lead_quality.action_exam_bookings")
+        action.update({
+            "domain": [("lead_id", "=", self.id)],
+            "context": {"create": False},
+        })
+        return action
+
+    def _merge_dependences(self, opportunities):
+        result = super()._merge_dependences(opportunities)
+        bookings = self.env["vus.crm.exam.booking"].search([("lead_id", "in", opportunities.ids)])
+        if bookings:
+            bookings._move_to_merged_opportunity(self)
+        return result
 
     # Stored deterministic values use Odoo's default recompute privileges. They
     # read only their own inputs; candidate searches below never elevate access.

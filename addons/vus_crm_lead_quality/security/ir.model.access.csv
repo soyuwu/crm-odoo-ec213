@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_exam_booking_sales,Exam booking salesperson,model_vus_crm_exam_booking,sales_team.group_sale_salesman,1,1,1,0
+access_exam_booking_manager,Exam booking manager,model_vus_crm_exam_booking,sales_team.group_sale_manager,1,1,1,1
