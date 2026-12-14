@@ -1,6 +1,8 @@
 # Triển khai qua Git với Dockerfile
 
-Hai addon nằm tại `addons/vus_crm_lead_quality` và `addons/vus_crm_lead_review`, dùng mount `./addons:/mnt/extra-addons` có sẵn trên EC2. Khi pull code, Odoo đọc addon từ thư mục này; không cần thêm mount hoặc giải nén ZIP. Lead Review PDF phụ thuộc Lead Quality và bổ sung model phiếu đánh giá cùng báo cáo PDF.
+Đợt cập nhật addon hiện tại có [script Bash cập nhật kèm backup](scripts/README.md), theo luồng: dừng web → backup → `git pull --ff-only` → nâng cấp cả hai module → mở web → xem log. Copy script vào `/tmp` trên EC2 và chạy **trước khi pull code**. Script dành cho cập nhật addon; các hướng dẫn build thủ công bên dưới dùng khi thực sự cần thay image/dependency.
+
+Hai addon nằm tại `addons/vus_crm_lead_quality` và `addons/vus_crm_lead_review`, dùng mount `./addons:/mnt/extra-addons` có sẵn trên EC2. Khi pull code, Odoo đọc addon từ thư mục này; không cần thêm mount hoặc giải nén ZIP. Exam Confirmation PDF (tên kỹ thuật vẫn là `vus_crm_lead_review`) phụ thuộc Lead Quality và in phiếu hẹn thi thử từ lịch thi.
 
 `dockerfile` kế thừa `odoo:17.0`, cài các gói khai báo trong `requirements-extra.txt`, rồi chạy bằng user `odoo`. Dependency thêm được cài vào `/opt/odoo-extra-python` và đưa vào `PYTHONPATH`; không thay trực tiếp các file package do hệ điều hành quản lý. Dependency mới vẫn có thể xung đột phiên bản với Odoo, nên cần pin và kiểm thử.
 
@@ -142,7 +144,7 @@ sudo docker exec odoo-db psql -X -U odoo -d vus_odoo -c \
   "SELECT name, state FROM ir_module_module WHERE name IN ('vus_crm_lead_quality', 'vus_crm_lead_review');"
 ```
 
-Module vừa cài phải có `state = installed`; khi cài Lead Review PDF phải có đủ hai dòng `installed`. Nếu thiếu module hoặc trạng thái khác, xử lý lỗi trước. Khi trạng thái đã đúng mới chạy:
+Module vừa cài phải có `state = installed`; khi cài Exam Confirmation PDF phải có đủ hai dòng `installed`. Nếu thiếu module hoặc trạng thái khác, xử lý lỗi trước. Khi trạng thái đã đúng mới chạy:
 
 ```bash
 sudo docker compose up -d --no-deps --force-recreate web
@@ -151,7 +153,7 @@ sudo docker compose logs --tail=100 web
 
 Thay `-i` bằng `-u` khi nâng cấp module đã cài. Không chạy test suite trên `vus_odoo`; không chạy maintenance CLI cùng lúc với Odoo web/worker dùng cùng database. Nếu lệnh cài/upgrade lỗi, lưu phần lỗi và xử lý/rollback trước khi mở lại dịch vụ.
 
-Nếu cần cài module phiếu/PDF, dùng `-i vus_crm_lead_review` trong lệnh maintenance trên, hoặc cài **VUS CRM Lead Review PDF** qua Apps. Dependency sẽ cài Lead Quality nếu chưa có. Khi nâng cấp cả hai module đã cài, dùng `-u vus_crm_lead_quality,vus_crm_lead_review`. Model phiếu Python hiển thị trong Technical → Models nhưng không phải model tạo bằng Studio; xem tài liệu addon về tiêu chí bài tập.
+Nếu cần cài module phiếu/PDF, dùng `-i vus_crm_lead_review` trong lệnh maintenance trên, hoặc cài **VUS CRM Exam Confirmation PDF** qua Apps. Dependency sẽ cài Lead Quality nếu chưa có. Khi nâng cấp từ phiếu đánh giá cũ, dùng `-u vus_crm_lead_quality,vus_crm_lead_review` cho cả hai module đã cài. Phiếu đánh giá cũ được giữ chỉ đọc; menu và báo cáo chuyển sang **Phiếu hẹn thi thử**. Kiểm tra logo, giờ Việt Nam, quyền truy cập và vùng ký tên trên PDF theo README của addon.
 
 `docker compose up -d` không tự Install/Upgrade module. Thay file Python cần nạp lại process; thay XML/field/schema cần module upgrade theo hướng dẫn trên. Thay mapping hằng số còn cần migration recompute như tài liệu addon đã ghi.
 

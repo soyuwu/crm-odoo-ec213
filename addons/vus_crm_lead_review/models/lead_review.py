@@ -1,11 +1,11 @@
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import UserError
 from odoo.osv import expression
 
 
 class LeadQualityReview(models.Model):
     _name = "vus.crm.lead.review"
-    _description = "Phiếu đánh giá chất lượng Lead"
+    _description = "Phiếu đánh giá Lead cũ (chỉ lưu trữ)"
     _order = "create_date desc, id desc"
 
     name = fields.Char("Mã phiếu", required=True, readonly=True, default="/", copy=False, index=True)
@@ -58,100 +58,30 @@ class LeadQualityReview(models.Model):
         # report URLs enforce the extra linked-lead condition above as well.
         return self._filter_access_rules(operation)
 
-    @api.onchange("lead_id")
-    def _onchange_lead_company(self):
-        # The client validates required fields before create() assigns company.
-        # Show the same company that create() will derive, including shared leads.
-        for review in self:
-            review.company_id = review.lead_id.company_id or self.env.company
+    def _retired_review(self):
+        raise UserError(_("Phiếu đánh giá Lead đã ngừng sử dụng. Hãy mở lịch thi thử và chọn In phiếu hẹn thi thử."))
 
     @api.model_create_multi
     def create(self, vals_list):
-        prepared = []
-        for values in vals_list:
-            if set(values) - {"lead_id", "notes"}:
-                raise UserError(_("Chỉ chọn lead và nhập ghi chú khi tạo phiếu."))
-            lead = self.env["crm.lead"].browse(values.get("lead_id")).exists()
-            if not lead:
-                raise UserError(_("Vui lòng chọn một lead có thể truy cập."))
-            lead.check_access_rights("read")
-            lead.check_access_rule("read")
-            company = lead.company_id or self.env.company
-            if company not in self.env.companies:
-                raise AccessError(_("Công ty của lead không nằm trong các công ty đang được phép."))
-            prepared.append({
-                **values,
-                "name": self.env["ir.sequence"].next_by_code("vus.crm.lead.review") or "/",
-                "reviewer_id": self.env.uid,
-                "company_id": company.id,
-                "state": "draft",
-            })
-        reviews = super().create(prepared)
-        reviews._refresh_snapshot()
-        return reviews
+        return self._retired_review()
 
     def write(self, vals):
-        self.check_access_rights("write")
-        self.check_access_rule("write")
-        if set(vals) - {"notes"}:
-            raise UserError(_("Chỉ được sửa ghi chú trên phiếu nháp; kết quả do hệ thống ghi nhận."))
-        if any(review.state != "draft" for review in self):
-            raise UserError(_("Phiếu đã đánh giá được giữ nguyên. Hãy tạo phiếu mới để đánh giá lại."))
-        return super().write(vals)
-
-    def copy(self, default=None):
-        self.ensure_one()
-        values = {"lead_id": self.lead_id.id, "notes": self.notes}
-        values.update(default or {})
-        return self.create(values)
+        return self._retired_review()
 
     def unlink(self):
-        self.check_access_rights("unlink")
-        self.check_access_rule("unlink")
-        if any(review.state == "done" for review in self) and not self.env.user.has_group("sales_team.group_sale_manager"):
-            raise UserError(_("Chỉ quản lý CRM được xóa phiếu đã đánh giá."))
-        return super().unlink()
+        return self._retired_review()
 
-    def _refresh_snapshot(self, finalize=False):
-        self.check_access_rights("write")
-        self.check_access_rule("write")
-        for review in self:
-            if review.state != "draft":
-                raise UserError(_("Không cập nhật kết quả của phiếu đã đánh giá."))
-            lead = review.lead_id
-            if not lead:
-                raise UserError(_("Lead đã được xóa hoặc gộp. Hãy tạo phiếu mới từ lead còn tồn tại."))
-            lead.check_access_rights("read")
-            lead.check_access_rule("read")
-            # Refresh both fields together; they are non-stored and calculated
-            # in the evaluating user's access scope, never under elevated rights.
-            lead.invalidate_recordset(["vus_duplicate_count", "vus_duplicate_reason"])
-            values = {
-                "lead_name": lead.display_name,
-                "reviewer_name": self.env.user.name,
-                "source_name": lead.source_id.with_context(lang="en_US").name or _("Chưa xác định"),
-                "quality_score": lead.vus_priority_score,
-                "score_explanation": lead.vus_score_explanation,
-                "duplicate_count": lead.vus_duplicate_count,
-                "duplicate_reason": lead.vus_duplicate_reason,
-            }
-            if finalize:
-                values.update({"state": "done", "reviewed_at": fields.Datetime.now(), "reviewer_id": self.env.uid})
-            super(LeadQualityReview, review).write(values)
-        return True
+    def copy(self, default=None):
+        return self._retired_review()
 
     def action_refresh(self):
-        return self._refresh_snapshot()
+        return self._retired_review()
 
     def action_complete(self):
-        return self._refresh_snapshot(finalize=True)
+        return self._retired_review()
 
     def _check_printable(self):
-        self.check_access_rights("read")
-        self.check_access_rule("read")
-        if not self or any(review.state != "done" for review in self):
-            raise UserError(_("Hoàn tất đánh giá trước khi xuất PDF."))
+        return self._retired_review()
 
     def action_print_pdf(self):
-        self._check_printable()
-        return self.env.ref("vus_crm_lead_review.action_report_lead_review").report_action(self)
+        return self._retired_review()

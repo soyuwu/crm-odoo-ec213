@@ -1,0 +1,2 @@
+# Bash scripts must remain executable by Bash after a Windows checkout/edit.
+*.sh text eol=lf

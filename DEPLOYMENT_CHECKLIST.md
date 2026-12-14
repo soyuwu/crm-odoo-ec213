@@ -18,11 +18,11 @@ Use this checklist when deploying through the workflow in `GIT_DEPLOYMENT.md`.
 ## Deployment — only after separate approval
 
 1. Back up the database and synchronized filestore, config and current addon set. Verify the backup is restorable before starting.
-2. Pull the reviewed release into the existing checkout. Confirm the manifests for `addons/vus_crm_lead_quality` and, if deploying PDF reviews, `addons/vus_crm_lead_review` exist and Odoo can read them. Build the web image as described in `GIT_DEPLOYMENT.md`; preserve server-local config and secrets.
+2. Pull the reviewed release into the existing checkout. Confirm the manifests for `addons/vus_crm_lead_quality` and, if deploying appointment PDFs, `addons/vus_crm_lead_review` exist and Odoo can read them. Build the web image as described in `GIT_DEPLOYMENT.md`; preserve server-local config and secrets.
 3. Confirm the existing `addons_path` includes that mount. If a mount change is needed, prepare a minimal separate change for review; preserve networks, volumes, services and WordPress aliases.
 4. In the approved maintenance window use Apps → Update Apps List, remove the Apps-only filter if needed, locate VUS CRM Lead Quality and Install. For CLI maintenance, stop all Odoo web/worker processes using the target database first, leave PostgreSQL running, and use the administrator-verified service/config/database. Never repurpose the test commands by blindly replacing database names.
 5. On subsequent releases, upgrade only this module using the approved deployment mechanism. A rule-table-only change must include explicit stored-score recomputation in a reviewed migration.
-6. Verify logs, existing leads, normalized keys, source/tag recomputation, score 100/85 examples, priority queue, ordinary salesperson access, companies, and the next real WordPress intake through the unchanged integration. If PDF reviews are installed, check a completed review, Vietnamese PDF text, reviewer/company permissions, and the new model in Technical → Models.
+6. Verify logs, existing leads, normalized keys, source/tag recomputation, score 100/85 examples, priority queue, ordinary salesperson access, companies, and the next real WordPress intake through the unchanged integration. For the appointment PDF replacement, upgrade both modules, verify legacy review records remain read-only, and test a mock exam confirmation: mandatory contact/venue information, Vietnamese text, VUS logo, fixed exam timezone, customer signature area, cancelled-booking rejection and CRM/company permissions.
 7. Record deployed Git commit, addon version, operator, timestamp and acceptance evidence.
 
 ## Rollback
